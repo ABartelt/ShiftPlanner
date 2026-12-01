@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import type { User } from 'oidc-client-ts'
-import { getUserManager, ROLE_ADMIN, ROLE_SUPER_ADMIN, rolesOf } from './oidc'
+import { claimsOf, getUserManager, ROLE_ADMIN, ROLE_SUPER_ADMIN, rolesOf } from './oidc'
 
 const user = ref<User | null>(null)
 const ready = ref(false)
@@ -56,6 +56,7 @@ export async function initAuth(): Promise<void> {
 export function useAuth() {
   const isAuthenticated = computed(() => !!user.value && !user.value.expired)
   const roles = computed(() => rolesOf(user.value))
+  const claims = computed(() => claimsOf(user.value))
   const isSuperAdmin = computed(() => roles.value.includes(ROLE_SUPER_ADMIN))
   const isAdmin = computed(() => isSuperAdmin.value || roles.value.includes(ROLE_ADMIN))
   const profile = computed(() => profileOf(user.value))
@@ -88,6 +89,7 @@ export function useAuth() {
     ready,
     isAuthenticated,
     roles,
+    claims,
     isAdmin,
     isSuperAdmin,
     profile,

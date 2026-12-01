@@ -33,16 +33,21 @@ export function getUserManager(): UserManager {
   return manager
 }
 
-/** Roles live in the access token ("roles" claim, mapped from the backend client roles). */
-export function rolesOf(user: User | null | undefined): string[] {
-  if (!user?.access_token) return []
+/** Decoded payload of the access token (not verified: the API verifies, this only reads claims for the UI). */
+export function claimsOf(user: User | null | undefined): Record<string, unknown> {
+  if (!user?.access_token) return {}
   try {
-    const payload = JSON.parse(
+    const payload: unknown = JSON.parse(
       atob(user.access_token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/')),
     )
-    const roles = payload.roles
-    return Array.isArray(roles) ? roles.map(String) : []
+    return payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
   } catch {
-    return []
+    return {}
   }
+}
+
+/** Roles live in the access token ("roles" claim, mapped from the backend client roles). */
+export function rolesOf(user: User | null | undefined): string[] {
+  const roles = claimsOf(user).roles
+  return Array.isArray(roles) ? roles.map(String) : []
 }
