@@ -4,6 +4,7 @@
   "apiBaseUrl": "/api",
   "timeZone": "Europe/Berlin",
   "scopes": "openid profile email",
+  "appsUrl": "",
   "brand": {
     "name": "Schichtplaner",
     "primaryColor": "",

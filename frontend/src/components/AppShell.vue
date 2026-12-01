@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { CircleHelp, LogOut, Menu, Monitor, Moon, Sun, WifiOff } from '@lucide/vue'
+import AppSwitcher from './AppSwitcher.vue'
 import SideNav from './SideNav.vue'
 import BottomNav from './BottomNav.vue'
 import { Button } from '@/components/ui/button'
@@ -115,6 +116,7 @@ function setTheme(value: unknown): void {
           <Button variant="ghost" size="icon" :title="t('nav_logout')" @click="auth.logout()">
             <LogOut />
           </Button>
+          <AppSwitcher />
         </div>
       </header>
 

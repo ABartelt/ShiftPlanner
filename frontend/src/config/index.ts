@@ -9,6 +9,8 @@ export interface AppConfig {
   /** IANA time zone used for every displayed date. */
   timeZone: string
   scopes: string
+  /** apps.json of the tohoop crew app (the app switcher in the header); empty hides the switcher. */
+  appsUrl: string
   brand: {
     name: string
     primaryColor: string
@@ -27,6 +29,7 @@ const defaults: AppConfig = {
   apiBaseUrl: '/api',
   timeZone: 'Europe/Berlin',
   scopes: 'openid profile email',
+  appsUrl: '',
   brand: {
     name: 'Schichtplaner',
     primaryColor: '',

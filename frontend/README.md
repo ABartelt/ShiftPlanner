@@ -31,6 +31,7 @@ The image serves static files; everything deployment specific is read at start-u
 | `apiBaseUrl` | ShiftPlanner API, absolute (`https://api.example.org`) or relative behind a proxy |
 | `timeZone` | IANA zone for every displayed date (`Europe/Berlin`) |
 | `scopes` | OIDC scopes (`openid profile email`) |
+| `appsUrl` | `apps.json` of the tohoop crew app (`https://crew.example.org/api/v1/apps.json`): shows the app switcher (grid icon in the header) with the tools the token's roles unlock; empty hides it |
 | `brand.name` | fallback title until the app settings are loaded |
 | `brand.primaryColor` | overrides `--primary` (any CSS colour, e.g. `oklch(0.7 0.2 25)` or `#e42725`) |
 | `brand.logoUrl`, `brand.footer`, `brand.footerUrl` | optional logo in the sidebar and footer text/link |
