@@ -47,9 +47,9 @@ public record ApplicationSettings
 	/// When enabled, visitors without a login may browse the current season's schedule through the
 	/// anonymous <c>/public/*</c> API: locations, free/occupied slot counts per time and shift type,
 	/// and the next free shifts. Never exposes who booked a shift, block reasons, admin-only locations
-	/// or admin-only shift types. Default is off so a fresh deployment stays private.
+	/// or admin-only shift types. Default is on; a super-admin can switch it off to put everything behind the login.
 	/// </summary>
-	public bool PublicBrowsingEnabled { get; set; } = false;
+	public bool PublicBrowsingEnabled { get; set; } = true;
 
 	/// <summary>
 	/// Generates a mailto: link for the contact email, or "#" if empty.

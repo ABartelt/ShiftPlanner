@@ -40,6 +40,15 @@ Further overrides: `/customization/customization.css` (any CSS variable of `src/
 `/customization/favicon.png`, `/manifest.webmanifest` and `/icons/*.png`. Titles, greeting, contact,
 member name and the visible day window still come from the API's app settings (`/admin/settings`).
 
+## Browsing without a login
+
+While the app setting "Öffentliche Schichtübersicht" is on (default), `/`, `/locations` and `/locations/:id` work
+without a login. The app then reads only the anonymous `GET /public/*` API (`http.getOrPublic` in `src/api/http.ts`
+switches to the `/public` twin of a path), so a visitor sees free and taken places but never who booked a shift.
+Clicking a free place sends the visitor to Keycloak ("Anmelden" or "Neu registrieren"); the choice travels in the
+return URL (`claimType`, `claimStart`), and back on the same page the normal booking dialog opens for that shift if it
+is still free. With the setting off, every page except `/help` goes to the login as before.
+
 ## Keycloak requirements
 
 - Public client, redirect URIs `https://<host>/*`, post-logout redirect `https://<host>/`, web origin
@@ -48,12 +57,13 @@ member name and the visible day window still come from the API's app settings (`
   `shift-planner-backend` writing the multivalued claim `roles` into the access token
   (`admin`, `super-admin`, `editor`, `viewer`).
 - When the session expires (refresh fails) the app redirects to the login page instead of showing an error.
+- For "Neu registrieren" the realm must allow user registration (Keycloak 24+ for `prompt=create`).
 
 ## Structure
 
 ```
 src/api        fetch wrapper (ApiError with FastEndpoints error bodies) and one module per resource
-src/auth       oidc-client-ts UserManager and the useAuth composable (roles, login, logout)
+src/auth       oidc-client-ts UserManager, the useAuth composable (roles, login, logout), guest mode
 src/domain     pure logic: time zone helpers, container slots, free-slot filling, settings
 src/stores     Pinia: settings, season, locations, app (PWA update)
 src/components shell, ShiftGrid (day/week time grid), form fields, shadcn-vue ui/

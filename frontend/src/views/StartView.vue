@@ -61,14 +61,15 @@ const stats = computed(() => {
 async function load(): Promise<void> {
   const seasonId = season.currentId
   const sub = auth.profile.value?.sub
-  if (!seasonId || !sub) return
+  if (!seasonId) return
   loading.value = true
   try {
     const now = new Date()
     const [mine, free, all, members] = await Promise.all([
-      employeesApi.shifts(sub, seasonId, { count: 6, startingFrom: now }),
+      sub ? employeesApi.shifts(sub, seasonId, { count: 6, startingFrom: now }) : [],
       shiftsApi.availableTypes(seasonId, { limit: 12, startingFrom: now }),
-      shiftsApi.availableTypes(seasonId, { includeNonAvailable: true }),
+      // the statistics need every slot; the public API caps lists, so visitors get none
+      sub ? shiftsApi.availableTypes(seasonId, { includeNonAvailable: true }) : [],
       auth.isAdmin.value ? employeesApi.list().then((l) => l.length) : Promise.resolve(null),
     ])
     myShifts.value = mine
@@ -82,7 +83,7 @@ async function load(): Promise<void> {
   }
 }
 
-watch(() => season.currentId, load, { immediate: true })
+watch([() => season.currentId, () => auth.isAuthenticated.value], load, { immediate: true })
 watch(
   () => route.query.denied,
   (denied) => {
@@ -99,15 +100,27 @@ const locationName = (id: string) => locations.byId.get(id)?.name ?? ''
     <h1 class="headline text-3xl">
       <BrandText
         :text="
-          t('start_greeting', {
-            greeting: settings.settings.greeting,
-            name: auth.profile.value?.firstName ?? '',
-          })
+          auth.isAuthenticated.value
+            ? t('start_greeting', {
+                greeting: settings.settings.greeting,
+                name: auth.profile.value?.firstName ?? '',
+              })
+            : t('start_greeting_guest', { greeting: settings.settings.greeting })
         "
       />
     </h1>
 
-    <TooltipProvider>
+    <div
+      v-if="!auth.isAuthenticated.value"
+      class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4"
+    >
+      <p class="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">
+        {{ t('start_guest_text') }}
+      </p>
+      <Button @click="auth.login()">{{ t('login') }}</Button>
+    </div>
+
+    <TooltipProvider v-if="auth.isAuthenticated.value">
       <div class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Tooltip v-if="memberCount !== null">
           <TooltipTrigger as-child>
@@ -164,7 +177,7 @@ const locationName = (id: string) => locations.byId.get(id)?.name ?? ''
       </div>
     </TooltipProvider>
 
-    <section class="mt-8">
+    <section v-if="auth.isAuthenticated.value" class="mt-8">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-lg font-semibold">{{ t('start_my_shifts') }}</h2>
         <Button

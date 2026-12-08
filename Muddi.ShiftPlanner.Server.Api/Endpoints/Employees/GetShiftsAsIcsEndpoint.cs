@@ -43,6 +43,13 @@ public class GetShiftsAsIcsEndpoint : Endpoint<GetShiftsFromEmployeeRequest>
 			return;
 		}
 
+		// Same rule as GetShiftsEndpoint: only your own calendar unless you are an admin
+		if (id != User.GetKeycloakId() && !User.IsInRole(ApiRoles.Admin))
+		{
+			await Send.ForbiddenAsync(ct);
+			return;
+		}
+
 		IQueryable<ShiftEntity> b = _database.Shifts
 			.Where(s => s.Type.Season.Id == request.SeasonId)
 			.Include(s => s.Type)

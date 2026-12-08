@@ -61,9 +61,11 @@ export function useAuth() {
   const isAdmin = computed(() => isSuperAdmin.value || roles.value.includes(ROLE_ADMIN))
   const profile = computed(() => profileOf(user.value))
 
-  async function login(returnTo?: string): Promise<void> {
+  /** `register` opens Keycloak's registration form directly (OIDC prompt=create, Keycloak 24+). */
+  async function login(returnTo?: string, options: { register?: boolean } = {}): Promise<void> {
     await getUserManager().signinRedirect({
       state: { returnTo: returnTo ?? window.location.pathname + window.location.search },
+      ...(options.register ? { prompt: 'create' } : {}),
     })
   }
 

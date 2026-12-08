@@ -54,6 +54,7 @@ const linkClass =
       <Home class="size-4" /> {{ t('nav_start') }}
     </RouterLink>
     <RouterLink
+      v-if="auth.isAuthenticated.value"
       to="/notifications"
       :class="linkClass"
       active-class="bg-accent text-foreground"

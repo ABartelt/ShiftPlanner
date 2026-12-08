@@ -4,9 +4,10 @@ import {
   type LocationResponse,
   type ShiftResponse,
   type ShiftTypeResponse,
+  type ShiftTypesCountResponse,
 } from '@/api/types'
 import { durationToMinutes } from './time'
-import { slotsInRange } from './container'
+import { containerContaining, slotsInRange } from './container'
 
 export type ShiftStatus = 'free' | 'taken' | 'mine' | 'blocked'
 
@@ -59,6 +60,29 @@ export function cardFromShift(shift: ShiftResponse, mySub: Guid | null): ShiftCa
   }
 }
 
+/** A card without a shift behind it: a free position, or for visitors without a login an anonymous taken one. */
+export function emptyCard(
+  containerId: Guid,
+  type: ShiftTypeResponse,
+  start: Date,
+  end: Date,
+  index = 0,
+  status: ShiftStatus = 'free',
+): ShiftCard {
+  return {
+    key: `${status}-${containerId}-${start.getTime()}-${type.id}-${index}`,
+    shift: null,
+    containerId,
+    type,
+    start,
+    end,
+    offsetMinutes: durationToMinutes(type.startingTimeShift),
+    status,
+    employeeName: '',
+    blockReason: null,
+  }
+}
+
 /**
  * Builds the day grid: booked/blocked shifts plus one free card per unfilled position
  * (framework count − shifts of that type at that slot), like the old client's FillShiftsWithUnassignedShifts.
@@ -86,27 +110,42 @@ export function buildDayCards(
           s.type?.id === tc.shiftType.id &&
           new Date(s.start).getTime() === slot.start.getTime(),
       ).length
-      for (let i = taken; i < tc.count; i++) {
-        cards.push({
-          key: `free-${slot.containerId}-${slot.start.getTime()}-${tc.shiftType.id}-${i}`,
-          shift: null,
-          containerId: slot.containerId,
-          type: tc.shiftType,
-          start: slot.start,
-          end: slot.end,
-          offsetMinutes: durationToMinutes(tc.shiftType.startingTimeShift),
-          status: 'free',
-          employeeName: '',
-          blockReason: null,
-        })
-      }
+      for (let i = taken; i < tc.count; i++)
+        cards.push(emptyCard(slot.containerId, tc.shiftType, slot.start, slot.end, i))
     }
   }
-  return cards.sort(
-    (a, b) =>
-      a.start.getTime() - b.start.getTime() ||
-      a.type.name.localeCompare(b.type.name, 'de') ||
-      rank(a) - rank(b),
+  return cards.sort(byStartTypeStatus)
+}
+
+/**
+ * The day grid for visitors without a login, from availability counts alone: per slot and type one
+ * anonymous taken card per occupied position and one free card per open one. No shift is involved,
+ * so nothing about who booked it (or why it is blocked) can show up.
+ */
+export function buildGuestDayCards(
+  location: LocationResponse,
+  availability: ShiftTypesCountResponse[],
+  from: Date,
+  to: Date,
+): ShiftCard[] {
+  const cards: ShiftCard[] = []
+  for (const a of availability) {
+    const start = new Date(a.start)
+    const end = new Date(a.end)
+    const container = containerContaining(location, start)
+    if (!container || end <= from || start >= to) continue
+    const taken = a.totalCount - Math.min(a.totalCount, Math.max(0, a.availableCount))
+    for (let i = 0; i < a.totalCount; i++)
+      cards.push(emptyCard(container.id, a.type, start, end, i, i < taken ? 'taken' : 'free'))
+  }
+  return cards.sort(byStartTypeStatus)
+}
+
+function byStartTypeStatus(a: ShiftCard, b: ShiftCard): number {
+  return (
+    a.start.getTime() - b.start.getTime() ||
+    a.type.name.localeCompare(b.type.name, 'de') ||
+    rank(a) - rank(b)
   )
 }
 

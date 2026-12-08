@@ -13,7 +13,7 @@ export const shiftsApi = {
     seasonId: Guid,
     options: { limit?: number; includeNonAvailable?: boolean; startingFrom?: Date } = {},
   ) =>
-    http.get<ShiftTypesCountResponse[]>('/shifts/available-types', {
+    http.getOrPublic<ShiftTypesCountResponse[]>('/shifts/available-types', {
       seasonId,
       limit: options.limit,
       includeNonAvailable: options.includeNonAvailable ?? false,

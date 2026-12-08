@@ -60,22 +60,32 @@ Season
 │       └── Shifts (who is assigned)
 ```
 
-## Public browsing (optional)
+## Public browsing
 
-By default every page and every API endpoint requires a login. A super-admin can switch on **Öffentliche
-Schichtübersicht** under *Admin → Einstellungen* (`ApplicationSettings.PublicBrowsingEnabled`). Then visitors
-without an account can browse the current season: locations, free/occupied places per time and shift type, and the
-next free shifts. The moment they click a free slot they pick the shift type, are sent to Keycloak to log in or
-register, and come back to that slot with the booking dialog pre-filled. Nothing is booked without an explicit
-confirmation.
+Visitors without an account can browse the current season: locations, free/occupied places per time and shift type,
+and the next free shifts. The login comes as late as possible: the moment they click a free slot they are sent to
+Keycloak to log in or register, and come back to that slot with the booking dialog pre-filled. Nothing is booked
+without an explicit confirmation.
+
+A super-admin controls this with **Öffentliche Schichtübersicht** under *Admin → Einstellungen*
+(`ApplicationSettings.PublicBrowsingEnabled`). It is on by default; switched off, every page and every API endpoint
+requires a login again. An instance that already has stored settings keeps its stored value on upgrade (the migration
+that introduced the flag wrote `false`), so switch it on there once. Saving the settings from a client that does not
+send the flag leaves it unchanged.
 
 What stays private no matter what: who booked a shift, block reasons, admin-only locations, admin-only shift types,
 other seasons, and every write operation. The only anonymous API surface is `GET /public/*` (plus `GET /version`);
 an architecture test in `Muddi.ShiftPlanner.Tests.Api` fails if any other endpoint becomes anonymous or if a public
 response type gains a personal-data property.
 
-Client side, set `OAuth:AllowRegistration` in `wwwroot/appsettings.json` (Docker: `SHIFT_PLANNER_ALLOW_REGISTRATION`)
-to `true` if the realm allows self-registration, so that "Registrieren" buttons are shown.
+Members can only book, change and export their own shifts (`POST /containers/{id}/shifts`, `PUT /shifts/{id}`,
+`GET /employees/shifts-ics`); acting for somebody else needs the admin role. Self-registration hands out the editor
+role, so this is what keeps a fresh account away from other people's shifts.
+
+The Vue frontend always offers "Neu registrieren" next to "Anmelden" (OIDC `prompt=create`, Keycloak 24+); if the realm
+does not allow self-registration, Keycloak shows its login page instead. Blazor client: set `OAuth:AllowRegistration`
+in `wwwroot/appsettings.json` (Docker: `SHIFT_PLANNER_ALLOW_REGISTRATION`) to `true` if the realm allows
+self-registration, so that "Registrieren" buttons are shown.
 
 ## Deploy
 

@@ -10,7 +10,11 @@ export const useSettingsStore = defineStore('settings', () => {
   const loaded = ref(false)
 
   async function load(): Promise<void> {
-    settings.value = await settingsApi.get()
+    set(await settingsApi.get())
+  }
+
+  function set(value: AppSettings): void {
+    settings.value = value
     loaded.value = true
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify(settings.value))
@@ -27,7 +31,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const contactLink = computed(() => contactHref(settings.value.contact))
   const window = computed(() => dayWindow(settings.value))
 
-  return { settings, loaded, load, update, contactLink, window }
+  return { settings, loaded, load, set, update, contactLink, window }
 })
 
 function readCache(): AppSettings | null {

@@ -42,6 +42,13 @@ public class AddShiftEndpoint : CrudEndpoint<CreateShiftRequest, DefaultCreateRe
 			return;
 		}
 
+		// Members book for themselves; only admins assign shifts to other people
+		if (!User.IsInRole(ApiRoles.Admin) && req.EmployeeKeycloakId != User.GetKeycloakId())
+		{
+			await Send.ForbiddenAsync("You can only book shifts for yourself.", ct);
+			return;
+		}
+
 		var failure = await Database.PreAddShiftSanityCheck(container, req, User);
 
 		if (await SendErrorIfValidationFailure(failure))

@@ -39,6 +39,7 @@ public class UpdateAppSettingsRequest
 
 	/// <summary>
 	/// Allow anonymous browsing of free shifts via the public API. See <see cref="Entities.ApplicationSettings.PublicBrowsingEnabled"/>.
+	/// Null (field omitted) keeps the stored value, so a client that does not know the flag cannot reset it.
 	/// </summary>
-	public bool PublicBrowsingEnabled { get; init; } = false;
+	public bool? PublicBrowsingEnabled { get; init; }
 }
