@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import { useAuth } from '@/auth/useAuth'
-import { useAccessStore } from '@/stores/access'
+import { enterGuestMode } from '@/auth/guest'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -150,7 +150,7 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
   const auth = useAuth()
   if (!auth.isAuthenticated.value) {
     // Browsing works without an account; the login comes when a visitor picks a shift.
-    if (to.meta.guest && (await useAccessStore().enterGuestMode())) return true
+    if (to.meta.guest && (await enterGuestMode())) return true
     await auth.login(to.fullPath)
     return false
   }

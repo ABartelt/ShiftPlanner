@@ -108,6 +108,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
 export const http = {
   get: <T>(path: string, query?: Query, auth = true) => request<T>(path, { query, auth }),
+  /** GET that also works without a login: visitors get the anonymous /public twin of the path (counts only, no names). */
+  getOrPublic: <T>(path: string, query?: Query) =>
+    useAuth().isAuthenticated.value
+      ? request<T>(path, { query })
+      : request<T>(`/public${path}`, { query, auth: false }),
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: 'POST', body }),
   put: (path: string, body?: unknown) => request<void>(path, { method: 'PUT', body, as: 'none' }),
   delete: (path: string) => request<void>(path, { method: 'DELETE', as: 'none' }),

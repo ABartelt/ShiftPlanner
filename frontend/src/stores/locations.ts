@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { scheduleApi, type LocationResponse, type ShiftsCountResponse } from '@/api'
+import { locationsApi, type LocationResponse, type ShiftsCountResponse } from '@/api'
 
 export interface LocationSummary extends LocationResponse {
   totalShifts: number
@@ -18,8 +18,8 @@ export const useLocationsStore = defineStore('locations', () => {
     loading.value = true
     try {
       const [list, counts] = await Promise.all([
-        scheduleApi.locations(forSeasonId),
-        scheduleApi.counts(forSeasonId),
+        locationsApi.list(forSeasonId),
+        locationsApi.counts(forSeasonId),
       ])
       items.value = list.map((l) =>
         summarize(
@@ -34,7 +34,7 @@ export const useLocationsStore = defineStore('locations', () => {
   }
 
   async function refreshCount(id: string): Promise<void> {
-    const count = await scheduleApi.count(id)
+    const count = await locationsApi.count(id)
     items.value = items.value.map((l) => (l.id === id ? summarize(l, count) : l))
   }
 

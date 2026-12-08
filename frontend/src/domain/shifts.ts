@@ -60,6 +60,29 @@ export function cardFromShift(shift: ShiftResponse, mySub: Guid | null): ShiftCa
   }
 }
 
+/** A card without a shift behind it: a free position, or for visitors without a login an anonymous taken one. */
+export function emptyCard(
+  containerId: Guid,
+  type: ShiftTypeResponse,
+  start: Date,
+  end: Date,
+  index = 0,
+  status: ShiftStatus = 'free',
+): ShiftCard {
+  return {
+    key: `${status}-${containerId}-${start.getTime()}-${type.id}-${index}`,
+    shift: null,
+    containerId,
+    type,
+    start,
+    end,
+    offsetMinutes: durationToMinutes(type.startingTimeShift),
+    status,
+    employeeName: '',
+    blockReason: null,
+  }
+}
+
 /**
  * Builds the day grid: booked/blocked shifts plus one free card per unfilled position
  * (framework count − shifts of that type at that slot), like the old client's FillShiftsWithUnassignedShifts.
@@ -87,29 +110,17 @@ export function buildDayCards(
           s.type?.id === tc.shiftType.id &&
           new Date(s.start).getTime() === slot.start.getTime(),
       ).length
-      for (let i = taken; i < tc.count; i++) {
-        cards.push({
-          key: `free-${slot.containerId}-${slot.start.getTime()}-${tc.shiftType.id}-${i}`,
-          shift: null,
-          containerId: slot.containerId,
-          type: tc.shiftType,
-          start: slot.start,
-          end: slot.end,
-          offsetMinutes: durationToMinutes(tc.shiftType.startingTimeShift),
-          status: 'free',
-          employeeName: '',
-          blockReason: null,
-        })
-      }
+      for (let i = taken; i < tc.count; i++)
+        cards.push(emptyCard(slot.containerId, tc.shiftType, slot.start, slot.end, i))
     }
   }
   return cards.sort(byStartTypeStatus)
 }
 
 /**
- * The day grid for visitors without a login, built from availability counts alone: per slot and type
- * one anonymous "taken" card per occupied position and one free card per open one. There is no shift
- * behind a card, so nothing about who booked it (or why it is blocked) can leak.
+ * The day grid for visitors without a login, from availability counts alone: per slot and type one
+ * anonymous taken card per occupied position and one free card per open one. No shift is involved,
+ * so nothing about who booked it (or why it is blocked) can show up.
  */
 export function buildGuestDayCards(
   location: LocationResponse,
@@ -121,24 +132,11 @@ export function buildGuestDayCards(
   for (const a of availability) {
     const start = new Date(a.start)
     const end = new Date(a.end)
-    if (!(end > from && start < to)) continue
     const container = containerContaining(location, start)
-    if (!container) continue
-    const free = Math.min(a.totalCount, Math.max(0, a.availableCount))
-    for (let i = 0; i < a.totalCount; i++) {
-      cards.push({
-        key: `guest-${container.id}-${start.getTime()}-${a.type.id}-${i}`,
-        shift: null,
-        containerId: container.id,
-        type: a.type,
-        start,
-        end,
-        offsetMinutes: durationToMinutes(a.type.startingTimeShift),
-        status: i < a.totalCount - free ? 'taken' : 'free',
-        employeeName: '',
-        blockReason: null,
-      })
-    }
+    if (!container || end <= from || start >= to) continue
+    const taken = a.totalCount - Math.min(a.totalCount, Math.max(0, a.availableCount))
+    for (let i = 0; i < a.totalCount; i++)
+      cards.push(emptyCard(container.id, a.type, start, end, i, i < taken ? 'taken' : 'free'))
   }
   return cards.sort(byStartTypeStatus)
 }

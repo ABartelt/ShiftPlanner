@@ -16,7 +16,6 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   containersApi,
   locationsApi,
-  scheduleApi,
   type LocationResponse,
   type ShiftResponse,
   type ShiftTypesCountResponse,
@@ -26,18 +25,15 @@ import { useSettingsStore } from '@/stores/settings'
 import { useSeasonStore } from '@/stores/season'
 import { useLocationsStore } from '@/stores/locations'
 import { useErrors } from '@/composables/useErrors'
-import { buildDayCards, buildGuestDayCards, cardFromShift, type ShiftCard } from '@/domain/shifts'
-import { containerContaining, containerEnd, snapToSlot } from '@/domain/container'
-import { clearClaim, readClaim } from '@/domain/pendingClaim'
 import {
-  addDays,
-  dayKey,
-  durationToMinutes,
-  instantAt,
-  minutesIntoDay,
-  todayKey,
-  weekStart,
-} from '@/domain/time'
+  buildDayCards,
+  buildGuestDayCards,
+  cardFromShift,
+  emptyCard,
+  type ShiftCard,
+} from '@/domain/shifts'
+import { containerContaining, containerEnd, snapToSlot } from '@/domain/container'
+import { addDays, dayKey, instantAt, minutesIntoDay, todayKey, weekStart } from '@/domain/time'
 import { cn } from '@/lib/utils'
 
 const props = defineProps<{ id: string }>()
@@ -57,12 +53,11 @@ const loading = ref(true)
 const firstFreeDay = ref<string | null>(null)
 const dialogCard = ref<ShiftCard | null>(null)
 const dialogOpen = ref(false)
-const claimCard = ref<ShiftCard | null>(null)
 const claimOpen = ref(false)
 const gridWrap = ref<HTMLElement | null>(null)
 
 const view = computed<'day' | 'week'>(() => (route.query.view === 'week' ? 'week' : 'day'))
-/** Visitors without a login see counts only (free / taken), never who booked a shift. */
+/** Visitors without a login get counts only (free / taken), never who booked a shift. */
 const guest = computed(() => !auth.isAuthenticated.value)
 const onlyMine = computed(() => route.query.mine === '1' && !guest.value)
 const day = computed(() =>
@@ -93,9 +88,9 @@ async function loadLocation(): Promise<void> {
   loading.value = true
   try {
     const [loc, first] = await Promise.all([
-      scheduleApi.location(props.id),
+      locationsApi.get(props.id),
       season.current
-        ? scheduleApi.availability(
+        ? locationsApi.availability(
             props.id,
             new Date(season.current.startDate),
             new Date(season.current.endDate),
@@ -125,19 +120,6 @@ async function loadLocation(): Promise<void> {
   }
 }
 
-/**
- * The availability API selects containers by their start. For the day grid of a visitor, ask from the
- * start of the earliest container that reaches into the day, so one that began earlier is included.
- */
-function guestDayQueryStart(from: Date, to: Date): Date {
-  let start = from
-  for (const c of location.value?.containers ?? []) {
-    const begin = new Date(c.start)
-    if (begin < start && containerEnd(c) > from && begin < to) start = begin
-  }
-  return start
-}
-
 async function loadRange(): Promise<void> {
   if (!location.value) return
   const from = instantAt(days.value[0]!, settings.window.start)
@@ -145,10 +127,15 @@ async function loadRange(): Promise<void> {
   loading.value = true
   try {
     if (guest.value) {
+      // The API picks containers by their start: for the day grid include one that began before the day.
+      const starts = (location.value.containers ?? [])
+        .filter((c) => containerEnd(c) > from)
+        .map((c) => new Date(c.start).getTime())
+      const dayFrom = new Date(Math.min(from.getTime(), ...starts))
       shifts.value = []
-      availability.value = await scheduleApi.availability(
+      availability.value = await locationsApi.availability(
         props.id,
-        view.value === 'day' ? guestDayQueryStart(from, to) : from,
+        view.value === 'day' ? dayFrom : from,
         to,
       )
     } else if (view.value === 'day') {
@@ -168,46 +155,30 @@ async function loadRange(): Promise<void> {
   }
 }
 
-watch([() => props.id, guest], () => void loadLocation(), { immediate: true })
+watch([() => props.id, guest], loadLocation, { immediate: true })
 watch([day, view], () => void loadRange())
 
 /**
- * A visitor picked a free shift, logged in (or registered) and is back: open the booking dialog for
- * that shift if it is still free. Nothing is booked without the confirmation in the dialog.
+ * Back from the login with the shift a visitor picked (carried in the return URL): open the booking
+ * dialog for it if it is still free. Nothing is booked without the confirmation in the dialog.
  */
 async function resumeClaim(): Promise<void> {
-  if (guest.value || !location.value) return
-  const claim = readClaim()
-  if (!claim || claim.locationId !== props.id) return
-  clearClaim()
-  const start = new Date(claim.start)
-  const container = (location.value.containers ?? []).find((c) => c.id === claim.containerId)
-  const type = container?.framework.shiftTypeCounts.find(
-    (tc) => tc.shiftType.id === claim.shiftTypeId,
-  )?.shiftType
-  const stillFree =
-    !!container &&
-    !!type &&
-    (await containersApi.availableTypes(container.id, start).catch(() => [])).some(
-      (a) => a.type.id === type.id && a.availableCount > 0,
-    )
-  if (!container || !type || !stillFree) {
-    toast.warning(t('claim_gone'))
-    return
+  const { claimType, claimStart } = route.query
+  if (guest.value || !location.value || typeof claimStart !== 'string') return
+  setQuery({ claimType: undefined, claimStart: undefined })
+  const container = containerContaining(location.value, new Date(claimStart))
+  const type = container?.framework.shiftTypeCounts.find((tc) => tc.shiftType.id === claimType)
+  if (container && type) {
+    const start = snapToSlot(container, new Date(claimStart))
+    const end = new Date(start.getTime() + container.framework.secondsPerShift * 1000)
+    const available = await containersApi.availableTypes(container.id, start)
+    if (available.some((a) => a.type.id === claimType && a.availableCount > 0)) {
+      dialogCard.value = emptyCard(container.id, type.shiftType, start, end)
+      dialogOpen.value = true
+      return
+    }
   }
-  dialogCard.value = {
-    key: `claim-${container.id}-${start.getTime()}-${type.id}`,
-    shift: null,
-    containerId: container.id,
-    type,
-    start,
-    end: new Date(start.getTime() + container.framework.secondsPerShift * 1000),
-    offsetMinutes: durationToMinutes(type.startingTimeShift),
-    status: 'free',
-    employeeName: '',
-    blockReason: null,
-  }
-  dialogOpen.value = true
+  toast.warning(t('claim_gone'))
 }
 
 const dayCards = computed(() => {
@@ -281,8 +252,7 @@ const bands = computed<GridBand[]>(() => {
 })
 
 function onSelectCard(card: ShiftCard): void {
-  // Without a login there is nothing to open behind a taken shift.
-  if (guest.value && card.status !== 'free') return
+  if (guest.value && card.status !== 'free') return // nothing to open behind an anonymous taken card
   if (card.status === 'free' && card.type.onlyAssignableByAdmin && !auth.isAdmin.value) {
     toast.warning(t('location_admin_only_type', { type: card.type.name }))
     return
@@ -299,14 +269,10 @@ function onSelectCard(card: ShiftCard): void {
       end: new Date(start.getTime() + container.framework.secondsPerShift * 1000),
     }
   }
-  if (guest.value) {
-    // Booking needs an account: remember the choice and offer login or registration.
-    claimCard.value = card
-    claimOpen.value = true
-    return
-  }
   dialogCard.value = card
-  dialogOpen.value = true
+  // booking needs an account: visitors are offered the login first
+  if (guest.value) claimOpen.value = true
+  else dialogOpen.value = true
 }
 
 function onSelectBlock(block: WeekBlock): void {
@@ -405,8 +371,7 @@ const title = computed(() =>
     <ShiftDialog v-model:open="dialogOpen" :card="dialogCard" @saved="onSaved" />
     <ClaimLoginDialog
       v-model:open="claimOpen"
-      :card="claimCard"
-      :location-id="props.id"
+      :card="dialogCard"
       :location-name="location?.name ?? ''"
     />
   </div>

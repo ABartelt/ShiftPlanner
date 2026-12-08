@@ -43,11 +43,11 @@ member name and the visible day window still come from the API's app settings (`
 ## Browsing without a login
 
 While the app setting "Öffentliche Schichtübersicht" is on (default), `/`, `/locations` and `/locations/:id` work
-without a login. The app then reads only the anonymous `GET /public/*` API (`src/api/endpoints/public.ts`;
-`src/api/schedule.ts` picks between it and the normal API), so a visitor sees free and taken places but never who
-booked a shift. Clicking a free place stores the choice in `localStorage` (`pendingShiftClaim`, valid for 24 hours),
-sends the visitor to Keycloak ("Anmelden" or "Neu registrieren") and, back on the same page, opens the normal booking
-dialog for that shift if it is still free. With the setting off, every page except `/help` goes to the login as before.
+without a login. The app then reads only the anonymous `GET /public/*` API (`http.getOrPublic` in `src/api/http.ts`
+switches to the `/public` twin of a path), so a visitor sees free and taken places but never who booked a shift.
+Clicking a free place sends the visitor to Keycloak ("Anmelden" or "Neu registrieren"); the choice travels in the
+return URL (`claimType`, `claimStart`), and back on the same page the normal booking dialog opens for that shift if it
+is still free. With the setting off, every page except `/help` goes to the login as before.
 
 ## Keycloak requirements
 
@@ -56,17 +56,16 @@ dialog for that shift if it is still free. With the setting off, every page exce
 - Mappers on that client: audience `shift-planner-backend` and a "User Client Role" mapper for
   `shift-planner-backend` writing the multivalued claim `roles` into the access token
   (`admin`, `super-admin`, `editor`, `viewer`).
-- When the session expires (refresh fails) the app redirects to the login page instead of showing an error;
-  on the pages that work without a login it falls back to the visitor view.
+- When the session expires (refresh fails) the app redirects to the login page instead of showing an error.
 - For "Neu registrieren" the realm must allow user registration (Keycloak 24+ for `prompt=create`).
 
 ## Structure
 
 ```
 src/api        fetch wrapper (ApiError with FastEndpoints error bodies) and one module per resource
-src/auth       oidc-client-ts UserManager and the useAuth composable (roles, login, logout)
+src/auth       oidc-client-ts UserManager, the useAuth composable (roles, login, logout), guest mode
 src/domain     pure logic: time zone helpers, container slots, free-slot filling, settings
-src/stores     Pinia: settings, season, locations, access (browsing without a login), app (PWA update)
+src/stores     Pinia: settings, season, locations, app (PWA update)
 src/components shell, ShiftGrid (day/week time grid), form fields, shadcn-vue ui/
 src/views      helper pages and admin pages, src/dialogs the forms
 src/i18n       German texts (de.json); add a locale by adding a file

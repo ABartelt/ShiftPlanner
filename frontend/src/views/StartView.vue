@@ -9,13 +9,7 @@ import ShiftTile from '@/components/ShiftTile.vue'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  employeesApi,
-  scheduleApi,
-  shiftsApi,
-  type ShiftResponse,
-  type ShiftTypesCountResponse,
-} from '@/api'
+import { employeesApi, shiftsApi, type ShiftResponse, type ShiftTypesCountResponse } from '@/api'
 import { useAuth } from '@/auth/useAuth'
 import { useSettingsStore } from '@/stores/settings'
 import { useSeasonStore } from '@/stores/season'
@@ -40,8 +34,6 @@ const myShifts = ref<ShiftResponse[]>([])
 const freeShifts = ref<ShiftTypesCountResponse[]>([])
 const allSlots = ref<ShiftTypesCountResponse[]>([])
 const memberCount = ref<number | null>(null)
-/** Visitors without a login see the next free shifts; everything personal needs an account. */
-const guest = computed(() => !auth.isAuthenticated.value)
 
 const stats = computed(() => {
   let total = 0
@@ -70,29 +62,14 @@ async function load(): Promise<void> {
   const seasonId = season.currentId
   const sub = auth.profile.value?.sub
   if (!seasonId) return
-  if (guest.value) {
-    loading.value = true
-    try {
-      myShifts.value = []
-      freeShifts.value = await scheduleApi.availableTypes(seasonId, {
-        limit: 12,
-        startingFrom: new Date(),
-      })
-    } catch (error) {
-      await report(error)
-    } finally {
-      loading.value = false
-    }
-    return
-  }
-  if (!sub) return
   loading.value = true
   try {
     const now = new Date()
     const [mine, free, all, members] = await Promise.all([
-      employeesApi.shifts(sub, seasonId, { count: 6, startingFrom: now }),
+      sub ? employeesApi.shifts(sub, seasonId, { count: 6, startingFrom: now }) : [],
       shiftsApi.availableTypes(seasonId, { limit: 12, startingFrom: now }),
-      shiftsApi.availableTypes(seasonId, { includeNonAvailable: true }),
+      // the statistics need every slot; the public API caps lists, so visitors get none
+      sub ? shiftsApi.availableTypes(seasonId, { includeNonAvailable: true }) : [],
       auth.isAdmin.value ? employeesApi.list().then((l) => l.length) : Promise.resolve(null),
     ])
     myShifts.value = mine
@@ -106,7 +83,7 @@ async function load(): Promise<void> {
   }
 }
 
-watch([() => season.currentId, guest], () => void load(), { immediate: true })
+watch([() => season.currentId, () => auth.isAuthenticated.value], load, { immediate: true })
 watch(
   () => route.query.denied,
   (denied) => {
@@ -123,25 +100,27 @@ const locationName = (id: string) => locations.byId.get(id)?.name ?? ''
     <h1 class="headline text-3xl">
       <BrandText
         :text="
-          guest
-            ? t('start_greeting_guest', { greeting: settings.settings.greeting })
-            : t('start_greeting', {
+          auth.isAuthenticated.value
+            ? t('start_greeting', {
                 greeting: settings.settings.greeting,
                 name: auth.profile.value?.firstName ?? '',
               })
+            : t('start_greeting_guest', { greeting: settings.settings.greeting })
         "
       />
     </h1>
 
     <div
-      v-if="guest"
+      v-if="!auth.isAuthenticated.value"
       class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4"
     >
-      <p class="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">{{ t('start_guest_text') }}</p>
+      <p class="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">
+        {{ t('start_guest_text') }}
+      </p>
       <Button @click="auth.login()">{{ t('login') }}</Button>
     </div>
 
-    <TooltipProvider v-if="!guest">
+    <TooltipProvider v-if="auth.isAuthenticated.value">
       <div class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Tooltip v-if="memberCount !== null">
           <TooltipTrigger as-child>
@@ -198,7 +177,7 @@ const locationName = (id: string) => locations.byId.get(id)?.name ?? ''
       </div>
     </TooltipProvider>
 
-    <section v-if="!guest" class="mt-8">
+    <section v-if="auth.isAuthenticated.value" class="mt-8">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-lg font-semibold">{{ t('start_my_shifts') }}</h2>
         <Button

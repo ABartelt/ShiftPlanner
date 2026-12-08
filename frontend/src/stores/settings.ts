@@ -10,15 +10,10 @@ export const useSettingsStore = defineStore('settings', () => {
   const loaded = ref(false)
 
   async function load(): Promise<void> {
-    apply(await settingsApi.get())
+    set(await settingsApi.get())
   }
 
-  /** Settings from GET /public/info, for visitors without a login. */
-  function applyPublic(value: AppSettings): void {
-    apply({ ...defaultSettings, ...value })
-  }
-
-  function apply(value: AppSettings): void {
+  function set(value: AppSettings): void {
     settings.value = value
     loaded.value = true
     try {
@@ -36,7 +31,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const contactLink = computed(() => contactHref(settings.value.contact))
   const window = computed(() => dayWindow(settings.value))
 
-  return { settings, loaded, load, applyPublic, update, contactLink, window }
+  return { settings, loaded, load, set, update, contactLink, window }
 })
 
 function readCache(): AppSettings | null {

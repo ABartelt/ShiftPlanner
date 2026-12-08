@@ -35,16 +35,12 @@ public class UpdateEndpoint : CrudUpdateEndpoint<CreateShiftRequest>
 		}
 
 		var shift = container.Shifts.First(s => s.Id == request.Id);
-
-		// Non-admins can only change their own shifts and cannot hand them to someone else
-		if (!User.IsInRole(ApiRoles.Admin))
+		// Members change only their own shifts and cannot hand them to someone else
+		if (!User.IsInRole(ApiRoles.Admin) && (shift.EmployeeKeycloakId != User.GetKeycloakId() ||
+		                                       request.EmployeeKeycloakId != User.GetKeycloakId()))
 		{
-			var caller = User.GetKeycloakId();
-			if (shift.EmployeeKeycloakId != caller || request.EmployeeKeycloakId != caller)
-			{
-				await Send.ForbiddenAsync("You can only change your own shifts.", ct);
-				return;
-			}
+			await Send.ForbiddenAsync("You can only change your own shifts.", ct);
+			return;
 		}
 
 		//Ignore this shift when checking if the user has a shift at the same time,

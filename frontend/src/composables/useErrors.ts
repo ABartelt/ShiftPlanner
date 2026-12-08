@@ -4,12 +4,8 @@ import { useRouter } from 'vue-router'
 import { ApiError, NotAuthenticatedError } from '@/api'
 import { useSettingsStore } from '@/stores/settings'
 import { useAuth } from '@/auth/useAuth'
-import { useAccessStore } from '@/stores/access'
 
-/**
- * Turns API failures into toasts. A lost session goes to the login page, except on pages that visitors
- * may browse without a login: there the page stays and offers the login instead.
- */
+/** Turns API failures into toasts; a lost session goes to the login page instead. */
 export function useErrors() {
   const { t } = useI18n()
   const router = useRouter()
@@ -27,14 +23,7 @@ export function useErrors() {
 
   async function report(error: unknown, fallbackTitle?: string): Promise<void> {
     if (error instanceof NotAuthenticatedError) {
-      const route = router.currentRoute.value
-      if (route.meta.guest && (await useAccessStore().ensureLoaded())) {
-        toast.warning(t('login_required'), {
-          action: { label: t('login'), onClick: () => void useAuth().login(route.fullPath) },
-        })
-        return
-      }
-      await useAuth().login(route.fullPath)
+      await useAuth().login(router.currentRoute.value.fullPath)
       return
     }
     const settings = useSettingsStore()
