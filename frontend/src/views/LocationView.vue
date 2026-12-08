@@ -9,11 +9,14 @@ import ShiftGrid from '@/components/shift-grid/ShiftGrid.vue'
 import type { GridBand, WeekBlock } from '@/components/shift-grid/types'
 import { useSwipe } from '@/components/shift-grid/useSwipe'
 import ShiftDialog from '@/dialogs/ShiftDialog.vue'
+import ClaimLoginDialog from '@/dialogs/ClaimLoginDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
+  containersApi,
   locationsApi,
+  scheduleApi,
   type LocationResponse,
   type ShiftResponse,
   type ShiftTypesCountResponse,
@@ -23,9 +26,18 @@ import { useSettingsStore } from '@/stores/settings'
 import { useSeasonStore } from '@/stores/season'
 import { useLocationsStore } from '@/stores/locations'
 import { useErrors } from '@/composables/useErrors'
-import { buildDayCards, cardFromShift, type ShiftCard } from '@/domain/shifts'
+import { buildDayCards, buildGuestDayCards, cardFromShift, type ShiftCard } from '@/domain/shifts'
 import { containerContaining, containerEnd, snapToSlot } from '@/domain/container'
-import { addDays, dayKey, instantAt, minutesIntoDay, todayKey, weekStart } from '@/domain/time'
+import { clearClaim, readClaim } from '@/domain/pendingClaim'
+import {
+  addDays,
+  dayKey,
+  durationToMinutes,
+  instantAt,
+  minutesIntoDay,
+  todayKey,
+  weekStart,
+} from '@/domain/time'
 import { cn } from '@/lib/utils'
 
 const props = defineProps<{ id: string }>()
@@ -45,10 +57,14 @@ const loading = ref(true)
 const firstFreeDay = ref<string | null>(null)
 const dialogCard = ref<ShiftCard | null>(null)
 const dialogOpen = ref(false)
+const claimCard = ref<ShiftCard | null>(null)
+const claimOpen = ref(false)
 const gridWrap = ref<HTMLElement | null>(null)
 
 const view = computed<'day' | 'week'>(() => (route.query.view === 'week' ? 'week' : 'day'))
-const onlyMine = computed(() => route.query.mine === '1')
+/** Visitors without a login see counts only (free / taken), never who booked a shift. */
+const guest = computed(() => !auth.isAuthenticated.value)
+const onlyMine = computed(() => route.query.mine === '1' && !guest.value)
 const day = computed(() =>
   typeof route.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date)
     ? route.query.date
@@ -77,9 +93,9 @@ async function loadLocation(): Promise<void> {
   loading.value = true
   try {
     const [loc, first] = await Promise.all([
-      locationsApi.get(props.id),
+      scheduleApi.location(props.id),
       season.current
-        ? locationsApi.availability(
+        ? scheduleApi.availability(
             props.id,
             new Date(season.current.startDate),
             new Date(season.current.endDate),
@@ -101,11 +117,25 @@ async function loadLocation(): Promise<void> {
     } else {
       await loadRange()
     }
+    await resumeClaim()
   } catch (error) {
     await report(error)
   } finally {
     loading.value = false
   }
+}
+
+/**
+ * The availability API selects containers by their start. For the day grid of a visitor, ask from the
+ * start of the earliest container that reaches into the day, so one that began earlier is included.
+ */
+function guestDayQueryStart(from: Date, to: Date): Date {
+  let start = from
+  for (const c of location.value?.containers ?? []) {
+    const begin = new Date(c.start)
+    if (begin < start && containerEnd(c) > from && begin < to) start = begin
+  }
+  return start
 }
 
 async function loadRange(): Promise<void> {
@@ -114,7 +144,14 @@ async function loadRange(): Promise<void> {
   const to = instantAt(days.value[days.value.length - 1]!, settings.window.end)
   loading.value = true
   try {
-    if (view.value === 'day') {
+    if (guest.value) {
+      shifts.value = []
+      availability.value = await scheduleApi.availability(
+        props.id,
+        view.value === 'day' ? guestDayQueryStart(from, to) : from,
+        to,
+      )
+    } else if (view.value === 'day') {
       shifts.value = await locationsApi.shifts(props.id, from, to)
     } else {
       const [mine, avail] = await Promise.all([
@@ -131,13 +168,53 @@ async function loadRange(): Promise<void> {
   }
 }
 
-watch(() => props.id, loadLocation, { immediate: true })
+watch([() => props.id, guest], () => void loadLocation(), { immediate: true })
 watch([day, view], () => void loadRange())
+
+/**
+ * A visitor picked a free shift, logged in (or registered) and is back: open the booking dialog for
+ * that shift if it is still free. Nothing is booked without the confirmation in the dialog.
+ */
+async function resumeClaim(): Promise<void> {
+  if (guest.value || !location.value) return
+  const claim = readClaim()
+  if (!claim || claim.locationId !== props.id) return
+  clearClaim()
+  const start = new Date(claim.start)
+  const container = (location.value.containers ?? []).find((c) => c.id === claim.containerId)
+  const type = container?.framework.shiftTypeCounts.find(
+    (tc) => tc.shiftType.id === claim.shiftTypeId,
+  )?.shiftType
+  const stillFree =
+    !!container &&
+    !!type &&
+    (await containersApi.availableTypes(container.id, start).catch(() => [])).some(
+      (a) => a.type.id === type.id && a.availableCount > 0,
+    )
+  if (!container || !type || !stillFree) {
+    toast.warning(t('claim_gone'))
+    return
+  }
+  dialogCard.value = {
+    key: `claim-${container.id}-${start.getTime()}-${type.id}`,
+    shift: null,
+    containerId: container.id,
+    type,
+    start,
+    end: new Date(start.getTime() + container.framework.secondsPerShift * 1000),
+    offsetMinutes: durationToMinutes(type.startingTimeShift),
+    status: 'free',
+    employeeName: '',
+    blockReason: null,
+  }
+  dialogOpen.value = true
+}
 
 const dayCards = computed(() => {
   if (!location.value || view.value !== 'day') return []
   const from = instantAt(day.value, settings.window.start)
   const to = instantAt(day.value, settings.window.end)
+  if (guest.value) return buildGuestDayCards(location.value, availability.value, from, to)
   let cards = buildDayCards(location.value, shifts.value, from, to, mySub.value, {
     isAdmin: auth.isAdmin.value,
   })
@@ -204,6 +281,8 @@ const bands = computed<GridBand[]>(() => {
 })
 
 function onSelectCard(card: ShiftCard): void {
+  // Without a login there is nothing to open behind a taken shift.
+  if (guest.value && card.status !== 'free') return
   if (card.status === 'free' && card.type.onlyAssignableByAdmin && !auth.isAdmin.value) {
     toast.warning(t('location_admin_only_type', { type: card.type.name }))
     return
@@ -219,6 +298,12 @@ function onSelectCard(card: ShiftCard): void {
       start,
       end: new Date(start.getTime() + container.framework.secondsPerShift * 1000),
     }
+  }
+  if (guest.value) {
+    // Booking needs an account: remember the choice and offer login or registration.
+    claimCard.value = card
+    claimOpen.value = true
+    return
   }
   dialogCard.value = card
   dialogOpen.value = true
@@ -278,6 +363,7 @@ const title = computed(() =>
           </TabsList>
         </Tabs>
         <Button
+          v-if="!guest"
           :variant="onlyMine ? 'default' : 'outline'"
           size="sm"
           :class="cn(onlyMine && 'shadow-inner')"
@@ -317,5 +403,11 @@ const title = computed(() =>
     </div>
 
     <ShiftDialog v-model:open="dialogOpen" :card="dialogCard" @saved="onSaved" />
+    <ClaimLoginDialog
+      v-model:open="claimOpen"
+      :card="claimCard"
+      :location-id="props.id"
+      :location-name="location?.name ?? ''"
+    />
   </div>
 </template>

@@ -34,7 +34,7 @@ const auth = useAuth()
           <MapPin class="size-[22px]" /><span>{{ t('nav_locations') }}</span>
         </RouterLink>
       </li>
-      <li class="flex-1">
+      <li v-if="auth.isAuthenticated.value" class="flex-1">
         <RouterLink
           to="/my-shifts"
           class="flex h-full flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted-foreground"

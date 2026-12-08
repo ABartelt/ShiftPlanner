@@ -4,9 +4,10 @@ import {
   type LocationResponse,
   type ShiftResponse,
   type ShiftTypeResponse,
+  type ShiftTypesCountResponse,
 } from '@/api/types'
 import { durationToMinutes } from './time'
-import { slotsInRange } from './container'
+import { containerContaining, slotsInRange } from './container'
 
 export type ShiftStatus = 'free' | 'taken' | 'mine' | 'blocked'
 
@@ -102,11 +103,51 @@ export function buildDayCards(
       }
     }
   }
-  return cards.sort(
-    (a, b) =>
-      a.start.getTime() - b.start.getTime() ||
-      a.type.name.localeCompare(b.type.name, 'de') ||
-      rank(a) - rank(b),
+  return cards.sort(byStartTypeStatus)
+}
+
+/**
+ * The day grid for visitors without a login, built from availability counts alone: per slot and type
+ * one anonymous "taken" card per occupied position and one free card per open one. There is no shift
+ * behind a card, so nothing about who booked it (or why it is blocked) can leak.
+ */
+export function buildGuestDayCards(
+  location: LocationResponse,
+  availability: ShiftTypesCountResponse[],
+  from: Date,
+  to: Date,
+): ShiftCard[] {
+  const cards: ShiftCard[] = []
+  for (const a of availability) {
+    const start = new Date(a.start)
+    const end = new Date(a.end)
+    if (!(end > from && start < to)) continue
+    const container = containerContaining(location, start)
+    if (!container) continue
+    const free = Math.min(a.totalCount, Math.max(0, a.availableCount))
+    for (let i = 0; i < a.totalCount; i++) {
+      cards.push({
+        key: `guest-${container.id}-${start.getTime()}-${a.type.id}-${i}`,
+        shift: null,
+        containerId: container.id,
+        type: a.type,
+        start,
+        end,
+        offsetMinutes: durationToMinutes(a.type.startingTimeShift),
+        status: i < a.totalCount - free ? 'taken' : 'free',
+        employeeName: '',
+        blockReason: null,
+      })
+    }
+  }
+  return cards.sort(byStartTypeStatus)
+}
+
+function byStartTypeStatus(a: ShiftCard, b: ShiftCard): number {
+  return (
+    a.start.getTime() - b.start.getTime() ||
+    a.type.name.localeCompare(b.type.name, 'de') ||
+    rank(a) - rank(b)
   )
 }
 

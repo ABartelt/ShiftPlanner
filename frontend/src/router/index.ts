@@ -1,9 +1,12 @@
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import { useAuth } from '@/auth/useAuth'
+import { useAccessStore } from '@/stores/access'
 
 declare module 'vue-router' {
   interface RouteMeta {
     public?: boolean
+    /** open to visitors without a login while public browsing is switched on */
+    guest?: boolean
     admin?: boolean
     superAdmin?: boolean
     /** rendered without the app shell (print views); auth guards still apply */
@@ -14,13 +17,24 @@ declare module 'vue-router' {
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', name: 'start', component: () => import('@/views/StartView.vue') },
-    { path: '/locations', name: 'locations', component: () => import('@/views/LocationsView.vue') },
+    {
+      path: '/',
+      name: 'start',
+      component: () => import('@/views/StartView.vue'),
+      meta: { guest: true },
+    },
+    {
+      path: '/locations',
+      name: 'locations',
+      component: () => import('@/views/LocationsView.vue'),
+      meta: { guest: true },
+    },
     {
       path: '/locations/:id',
       name: 'location',
       component: () => import('@/views/LocationView.vue'),
       props: true,
+      meta: { guest: true },
     },
     { path: '/my-shifts', name: 'my-shifts', component: () => import('@/views/MyShiftsView.vue') },
     {
@@ -135,6 +149,8 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
   if (to.meta.public) return true
   const auth = useAuth()
   if (!auth.isAuthenticated.value) {
+    // Browsing works without an account; the login comes when a visitor picks a shift.
+    if (to.meta.guest && (await useAccessStore().enterGuestMode())) return true
     await auth.login(to.fullPath)
     return false
   }

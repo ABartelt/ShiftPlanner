@@ -369,7 +369,9 @@ function dayLabel(day: string): string {
           <span v-else-if="card.status === 'blocked'" class="w-full truncate">{{
             t('location_blocked')
           }}</span>
-          <span v-else class="w-full truncate">{{ card.employeeName }}</span>
+          <span v-else class="w-full truncate">{{
+            card.employeeName || t('location_taken')
+          }}</span>
           <span v-if="row.rowEnd - row.rowStart >= 6" class="text-[10px] opacity-90">
             {{ formatTime(card.start, card.offsetMinutes) }}–{{
               formatTime(card.end, card.offsetMinutes)

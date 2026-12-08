@@ -9,6 +9,7 @@ export const defaultSettings: AppSettings = {
   endTime: '1.02:00:00',
   greeting: 'Moin',
   memberName: 'Helfer:innen',
+  publicBrowsingEnabled: true,
 }
 
 export function contactHref(contact: string): string {

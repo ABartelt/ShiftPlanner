@@ -42,17 +42,24 @@ public class AddShiftEndpoint : CrudEndpoint<CreateShiftRequest, DefaultCreateRe
 			return;
 		}
 
-		var failure = await Database.PreAddShiftSanityCheck(container, req, User);
-
-		if (await SendErrorIfValidationFailure(failure))
-			return;
-
 		// Only admins are allowed to block shifts
 		if (!User.IsInRole(ApiRoles.Admin) && !string.IsNullOrEmpty(req.BlockReason))
 		{
 			await Send.ForbiddenAsync("Only administrators can block shifts.", ct);
 			return;
 		}
+
+		// Non-admins can only book shifts for themselves
+		if (!User.IsInRole(ApiRoles.Admin) && req.EmployeeKeycloakId != User.GetKeycloakId())
+		{
+			await Send.ForbiddenAsync("You can only book shifts for yourself.", ct);
+			return;
+		}
+
+		var failure = await Database.PreAddShiftSanityCheck(container, req, User);
+
+		if (await SendErrorIfValidationFailure(failure))
+			return;
 
 		if (User.IsInRole(ApiRoles.Admin) && req.BlockReason?.Length > 50)
 		{

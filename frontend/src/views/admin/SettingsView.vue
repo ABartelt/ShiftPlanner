@@ -6,6 +6,8 @@ import FormField from '@/components/FormField.vue'
 import DurationField from '@/components/DurationField.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import type { UpdateAppSettingsRequest } from '@/api'
 import { useSettingsStore } from '@/stores/settings'
 import { useSaving } from '@/composables/useSaving'
@@ -23,6 +25,7 @@ const form = reactive({
   memberName: '',
   start: 480,
   end: 1560,
+  publicBrowsingEnabled: true,
 })
 
 function reset(): void {
@@ -35,6 +38,7 @@ function reset(): void {
     memberName: s.memberName,
     start: durationToMinutes(s.startTime),
     end: durationToMinutes(s.endTime),
+    publicBrowsingEnabled: s.publicBrowsingEnabled,
   })
 }
 watch(() => store.settings, reset, { immediate: true, deep: true })
@@ -48,6 +52,7 @@ async function save(): Promise<void> {
     memberName: form.memberName,
     startTime: minutesToDuration(form.start),
     endTime: minutesToDuration(form.end),
+    publicBrowsingEnabled: form.publicBrowsingEnabled,
   }
   await run(() => store.update(body))
 }
@@ -79,6 +84,13 @@ async function save(): Promise<void> {
         <FormField :label="t('admin_settings_end')" :hint="t('admin_settings_end_hint')"
           ><DurationField v-model="form.end" :step="30" :min="60" :max="2880"
         /></FormField>
+      </div>
+      <div class="flex items-start gap-3 rounded-lg border border-border p-3">
+        <Switch id="s-public" v-model="form.publicBrowsingEnabled" class="mt-0.5" />
+        <div class="space-y-1">
+          <Label for="s-public">{{ t('admin_settings_public') }}</Label>
+          <p class="text-xs text-muted-foreground">{{ t('admin_settings_public_hint') }}</p>
+        </div>
       </div>
       <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
       <div class="flex justify-end gap-2">

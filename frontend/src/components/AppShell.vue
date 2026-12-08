@@ -113,9 +113,16 @@ function setTheme(value: unknown): void {
           <Button variant="ghost" size="icon" as-child :title="t('nav_help')">
             <RouterLink to="/help"><CircleHelp /></RouterLink>
           </Button>
-          <Button variant="ghost" size="icon" :title="t('nav_logout')" @click="auth.logout()">
+          <Button
+            v-if="auth.isAuthenticated.value"
+            variant="ghost"
+            size="icon"
+            :title="t('nav_logout')"
+            @click="auth.logout()"
+          >
             <LogOut />
           </Button>
+          <Button v-else size="sm" @click="auth.login()">{{ t('login') }}</Button>
           <AppSwitcher />
         </div>
       </header>

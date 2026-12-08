@@ -16,10 +16,18 @@ export interface AppSettings {
   endTime: Duration
   greeting: string
   memberName: string
+  /** Visitors without a login may browse free shifts (anonymous /public API). */
+  publicBrowsingEnabled: boolean
   contactHref?: string
 }
 export interface GetAppSettingsResponse {
   settings: AppSettings
+}
+/** GET /public/info: settings and season are only present when public browsing is on. */
+export interface PublicInfoResponse {
+  publicBrowsingEnabled: boolean
+  settings?: AppSettings | null
+  currentSeason?: SeasonResponse | null
 }
 export type UpdateAppSettingsRequest = Omit<AppSettings, 'contactHref'>
 

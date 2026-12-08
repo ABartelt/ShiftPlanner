@@ -40,6 +40,8 @@ public class UpdateEndpoint : CrudEndpoint<UpdateAppSettingsRequest, EmptyRespon
 			Greeting = req.Greeting,
 			MemberName = req.MemberName,
 			PublicBrowsingEnabled = req.PublicBrowsingEnabled
+			                        ?? entity?.Settings.PublicBrowsingEnabled
+			                        ?? new ApplicationSettings().PublicBrowsingEnabled
 		};
 
 		if (entity is null)

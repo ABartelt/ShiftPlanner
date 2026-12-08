@@ -9,6 +9,7 @@ import { useAuth } from '@/auth/useAuth'
 import { useSettingsStore } from '@/stores/settings'
 import { useSeasonStore } from '@/stores/season'
 import { useLocationsStore } from '@/stores/locations'
+import { useAccessStore } from '@/stores/access'
 import { useErrors } from '@/composables/useErrors'
 import { useTheme } from '@/composables/useTheme'
 
@@ -18,6 +19,7 @@ const auth = useAuth()
 const settings = useSettingsStore()
 const season = useSeasonStore()
 const locations = useLocationsStore()
+const access = useAccessStore()
 const { report } = useErrors()
 const { theme } = useTheme()
 
@@ -25,20 +27,22 @@ onMounted(() => app.registerServiceWorker())
 
 async function bootstrapData(): Promise<void> {
   try {
-    await Promise.all([settings.load(), season.load()])
+    if (auth.isAuthenticated.value) {
+      await Promise.all([settings.load(), season.load()])
+    } else {
+      // The login callback and silent-renew pages must not start a guest session.
+      if (window.location.pathname.startsWith('/auth/')) return
+      // Without a login only the public data is available, and only if a super-admin allows it.
+      if (!(await access.enterGuestMode()) || auth.isAuthenticated.value) return
+    }
     if (season.currentId) await locations.load(season.currentId)
   } catch (error) {
     await report(error)
   }
 }
 
-watch(
-  () => auth.isAuthenticated.value,
-  (yes) => {
-    if (yes) void bootstrapData()
-  },
-  { immediate: true },
-)
+// Runs again after login and when the session is lost, so the data always matches what the visitor may see.
+watch(() => auth.isAuthenticated.value, () => void bootstrapData(), { immediate: true })
 watch(
   () => season.currentId,
   (id, old) => {

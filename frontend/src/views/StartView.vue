@@ -9,7 +9,13 @@ import ShiftTile from '@/components/ShiftTile.vue'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { employeesApi, shiftsApi, type ShiftResponse, type ShiftTypesCountResponse } from '@/api'
+import {
+  employeesApi,
+  scheduleApi,
+  shiftsApi,
+  type ShiftResponse,
+  type ShiftTypesCountResponse,
+} from '@/api'
 import { useAuth } from '@/auth/useAuth'
 import { useSettingsStore } from '@/stores/settings'
 import { useSeasonStore } from '@/stores/season'
@@ -34,6 +40,8 @@ const myShifts = ref<ShiftResponse[]>([])
 const freeShifts = ref<ShiftTypesCountResponse[]>([])
 const allSlots = ref<ShiftTypesCountResponse[]>([])
 const memberCount = ref<number | null>(null)
+/** Visitors without a login see the next free shifts; everything personal needs an account. */
+const guest = computed(() => !auth.isAuthenticated.value)
 
 const stats = computed(() => {
   let total = 0
@@ -61,7 +69,23 @@ const stats = computed(() => {
 async function load(): Promise<void> {
   const seasonId = season.currentId
   const sub = auth.profile.value?.sub
-  if (!seasonId || !sub) return
+  if (!seasonId) return
+  if (guest.value) {
+    loading.value = true
+    try {
+      myShifts.value = []
+      freeShifts.value = await scheduleApi.availableTypes(seasonId, {
+        limit: 12,
+        startingFrom: new Date(),
+      })
+    } catch (error) {
+      await report(error)
+    } finally {
+      loading.value = false
+    }
+    return
+  }
+  if (!sub) return
   loading.value = true
   try {
     const now = new Date()
@@ -82,7 +106,7 @@ async function load(): Promise<void> {
   }
 }
 
-watch(() => season.currentId, load, { immediate: true })
+watch([() => season.currentId, guest], () => void load(), { immediate: true })
 watch(
   () => route.query.denied,
   (denied) => {
@@ -99,15 +123,25 @@ const locationName = (id: string) => locations.byId.get(id)?.name ?? ''
     <h1 class="headline text-3xl">
       <BrandText
         :text="
-          t('start_greeting', {
-            greeting: settings.settings.greeting,
-            name: auth.profile.value?.firstName ?? '',
-          })
+          guest
+            ? t('start_greeting_guest', { greeting: settings.settings.greeting })
+            : t('start_greeting', {
+                greeting: settings.settings.greeting,
+                name: auth.profile.value?.firstName ?? '',
+              })
         "
       />
     </h1>
 
-    <TooltipProvider>
+    <div
+      v-if="guest"
+      class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4"
+    >
+      <p class="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">{{ t('start_guest_text') }}</p>
+      <Button @click="auth.login()">{{ t('login') }}</Button>
+    </div>
+
+    <TooltipProvider v-if="!guest">
       <div class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Tooltip v-if="memberCount !== null">
           <TooltipTrigger as-child>
@@ -164,7 +198,7 @@ const locationName = (id: string) => locations.byId.get(id)?.name ?? ''
       </div>
     </TooltipProvider>
 
-    <section class="mt-8">
+    <section v-if="!guest" class="mt-8">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-lg font-semibold">{{ t('start_my_shifts') }}</h2>
         <Button
