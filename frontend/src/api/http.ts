@@ -72,11 +72,16 @@ interface RequestOptions {
   auth?: boolean
 }
 
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function request<T>(
+  path: string,
+  options: RequestOptions = {},
+  freshToken: string | null = null,
+): Promise<T> {
   const { apiBaseUrl } = useConfig()
   const headers: Record<string, string> = { Accept: 'application/json, text/plain, */*' }
+  let token: string | null = null
   if (options.auth !== false) {
-    const token = await useAuth().getAccessToken()
+    token = freshToken ?? (await useAuth().getAccessToken())
     if (!token) throw new NotAuthenticatedError()
     headers.Authorization = `Bearer ${token}`
   }
@@ -91,6 +96,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     body,
   })
   if (response.status === 401) throw new NotAuthenticatedError()
+  if (response.status === 403 && token && !freshToken) {
+    // Roles granted since login are only in a fresh token: renew once and retry before giving up.
+    const fresh = await useAuth().renewToken()
+    if (fresh && fresh !== token) return request<T>(path, options, fresh)
+  }
   if (!response.ok) throw await parseError(response)
   switch (options.as ?? 'json') {
     case 'none':

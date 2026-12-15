@@ -4,6 +4,33 @@ import { claimsOf, getUserManager, ROLE_ADMIN, ROLE_SUPER_ADMIN, rolesOf } from 
 
 const user = ref<User | null>(null)
 const ready = ref(false)
+/** One silent renew at a time: parallel 403s or a tab switch during a renew share the same exchange. */
+let renewing: Promise<User | null> | null = null
+
+/** A token this old is renewed when the tab becomes visible again, so new roles arrive without a re-login. */
+const STALE_AFTER_SECONDS = 60
+
+function issuedAgoSeconds(u: User | null): number {
+  const iat = claimsOf(u).iat
+  return typeof iat === 'number' ? Math.floor(Date.now() / 1000) - iat : Number.POSITIVE_INFINITY
+}
+
+/**
+ * Exchanges the refresh token now and returns the new access token (null when the session is gone).
+ * Roles granted after login only live in a fresh token; the API answers 403 until the client holds one.
+ */
+export async function renewToken(): Promise<string | null> {
+  const m = getUserManager()
+  renewing ??= m
+    .signinSilent()
+    .catch(() => null)
+    .finally(() => {
+      renewing = null
+    })
+  const u = await renewing
+  if (u) user.value = u
+  return u && !u.expired ? u.access_token : null
+}
 
 export interface Profile {
   sub: string
@@ -41,6 +68,16 @@ export async function initAuth(): Promise<void> {
   })
   m.events.addAccessTokenExpired(() => {
     user.value = null
+  })
+  // Coming back to a tab that sat in the background: pick up roles changed in the meantime.
+  document.addEventListener('visibilitychange', () => {
+    if (
+      document.visibilityState === 'visible' &&
+      user.value?.refresh_token &&
+      issuedAgoSeconds(user.value) >= STALE_AFTER_SECONDS
+    ) {
+      void renewToken()
+    }
   })
   try {
     const stored = await m.getUser()
@@ -98,5 +135,6 @@ export function useAuth() {
     login,
     logout,
     getAccessToken,
+    renewToken,
   }
 }
