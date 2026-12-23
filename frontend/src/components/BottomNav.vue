@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { CalendarCheck, Home, MapPin, ShieldCheck } from '@lucide/vue'
+import GlidePill from '@/components/motion/GlidePill.vue'
 import { useAuth } from '@/auth/useAuth'
 
 const { t } = useI18n()
@@ -13,14 +14,17 @@ const auth = useAuth()
     aria-label="main"
   >
     <ul
-      class="mx-auto flex max-w-xl items-stretch justify-around"
+      class="relative isolate mx-auto flex max-w-xl items-stretch justify-around"
       style="height: var(--nav-height)"
     >
+      <GlidePill selector=".is-active" class="p-1.5"
+        ><span class="block size-full rounded-2xl bg-primary/20"
+      /></GlidePill>
       <li class="flex-1">
         <RouterLink
           to="/"
           class="flex h-full flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted-foreground"
-          exact-active-class="text-primary-ink"
+          exact-active-class="is-active text-primary-ink"
         >
           <Home class="size-[22px]" /><span>{{ t('nav_start') }}</span>
         </RouterLink>
@@ -29,7 +33,7 @@ const auth = useAuth()
         <RouterLink
           to="/locations"
           class="flex h-full flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted-foreground"
-          active-class="text-primary-ink"
+          active-class="is-active text-primary-ink"
         >
           <MapPin class="size-[22px]" /><span>{{ t('nav_locations') }}</span>
         </RouterLink>
@@ -38,7 +42,7 @@ const auth = useAuth()
         <RouterLink
           to="/my-shifts"
           class="flex h-full flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted-foreground"
-          active-class="text-primary-ink"
+          active-class="is-active text-primary-ink"
         >
           <CalendarCheck class="size-[22px]" /><span>{{ t('nav_my_shifts') }}</span>
         </RouterLink>
@@ -47,7 +51,7 @@ const auth = useAuth()
         <RouterLink
           to="/admin/locations"
           class="flex h-full flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted-foreground"
-          active-class="text-primary-ink"
+          active-class="is-active text-primary-ink"
         >
           <ShieldCheck class="size-[22px]" /><span>{{ t('nav_admin') }}</span>
         </RouterLink>

@@ -217,6 +217,8 @@
   "admin_export_anonymous": "Anonymisiert (Namen werden entfernt)",
   "admin_export_location": "Ort",
   "admin_export_download": "Excel-Datei (XLSX) herunterladen",
+  "admin_export_running": "Wird erstellt …",
+  "admin_export_done": "Heruntergeladen",
   "admin_export_poster": "Aushang (A4) öffnen",
   "admin_export_poster_hint": "Druckfertiger Plan mit allen freien Plätzen und den vollen Namen der Eingetragenen.",
   "poster_title": "Schichtplan",

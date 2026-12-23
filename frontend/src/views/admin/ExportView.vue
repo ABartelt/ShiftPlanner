@@ -5,7 +5,8 @@ import { Download, Printer } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import FormField from '@/components/FormField.vue'
-import { Button } from '@/components/ui/button'
+import ProgressButton from '@/components/motion/ProgressButton.vue'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
@@ -26,6 +27,7 @@ const { report } = useErrors()
 const locationId = ref('')
 const anonymous = ref(false)
 const busy = ref(false)
+const downloaded = ref(false)
 
 watch(
   () => locations.items,
@@ -42,6 +44,8 @@ async function download(): Promise<void> {
   try {
     const blob = await locationsApi.exportXlsx(loc.id, anonymous.value)
     downloadBlob(blob, `${anonymous.value ? 'anonymous-' : ''}${slug(loc.name)}.xlsx`)
+    downloaded.value = true
+    window.setTimeout(() => (downloaded.value = false), 1600)
   } catch (error) {
     await report(error)
   } finally {
@@ -74,8 +78,15 @@ function openPoster(): void {
         <Checkbox :model-value="anonymous" @update:model-value="anonymous = $event === true" />
         {{ t('admin_export_anonymous') }}
       </label>
-      <Button :disabled="!locationId || busy" @click="download"
-        ><Download /> {{ t('admin_export_download') }}</Button
+      <ProgressButton
+        :class="buttonVariants()"
+        :busy="busy"
+        :success="downloaded"
+        :busy-label="t('admin_export_running')"
+        :success-label="t('admin_export_done')"
+        :disabled="!locationId"
+        @click="download"
+        ><Download /> {{ t('admin_export_download') }}</ProgressButton
       >
       <div class="space-y-2 border-t border-border pt-4">
         <p class="text-sm text-muted-foreground">{{ t('admin_export_poster_hint') }}</p>

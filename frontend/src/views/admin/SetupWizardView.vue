@@ -25,7 +25,8 @@ import ColorField from '@/components/ColorField.vue'
 import DurationField from '@/components/DurationField.vue'
 import NumberStepper from '@/components/NumberStepper.vue'
 import SetupPreview, { type PreviewFocus } from '@/components/setup/SetupPreview.vue'
-import { Button } from '@/components/ui/button'
+import ProgressButton from '@/components/motion/ProgressButton.vue'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import {
@@ -459,6 +460,13 @@ async function runAll(): Promise<void> {
     running.value = false
   }
 }
+
+/** Share of the finished steps: shift types, framework, location, then one per day. */
+const runProgress = computed(() => {
+  const d = draft.value
+  const before = ['types', 'framework', 'location', 'containers'].indexOf(phase.value ?? 'types')
+  return (before + d.createdContainerDays.length) / (3 + d.days.length)
+})
 
 type ItemState = 'existing' | 'todo' | 'running' | 'done'
 const planItems = computed(() => {
@@ -1173,11 +1181,16 @@ const chipClass = (on: boolean) =>
             <Button v-if="step < LAST" :disabled="!!stepError" @click="step++"
               >{{ t('btn_next') }} <ArrowRight
             /></Button>
-            <Button v-else size="lg" :disabled="running" @click="runAll">
-              <LoaderCircle v-if="running" class="animate-spin" />
-              <Sparkles v-else />
-              {{ running ? t('wizard_running') : failure ? t('btn_retry') : t('wizard_run') }}
-            </Button>
+            <ProgressButton
+              v-else
+              :class="buttonVariants({ size: 'lg' })"
+              :busy="running"
+              :progress="runProgress"
+              :busy-label="t('wizard_running')"
+              @click="runAll"
+            >
+              <Sparkles /> {{ failure ? t('btn_retry') : t('wizard_run') }}
+            </ProgressButton>
           </div>
         </footer>
       </div>
