@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router'
 import { CalendarArrowDown, Clock, Group, PieChart, Users } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import ShiftTile from '@/components/ShiftTile.vue'
+import { vMagnetic } from '@/lib/motion'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -117,7 +118,7 @@ const locationName = (id: string) => locations.byId.get(id)?.name ?? ''
       <p class="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">
         {{ t('start_guest_text') }}
       </p>
-      <Button @click="auth.login()">{{ t('login') }}</Button>
+      <Button v-magnetic @click="auth.login()">{{ t('login') }}</Button>
     </div>
 
     <TooltipProvider v-if="auth.isAuthenticated.value">
